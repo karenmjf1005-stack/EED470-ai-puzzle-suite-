@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AI Puzzle Solver Suite</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.css" />
+    <style>#note{font-family:system-ui,sans-serif;text-align:center;margin-top:30vh;color:#555}</style>
+  </head>
+  <body>
+    <div id="root"><p id="note">🧩 Loading the puzzles… the first load takes about 10–20 seconds.</p></div>
+    <script type="module">
+      import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.js";
+      mount(
+        {
+          entrypoint: "app.py",
+          files: {
+          "app.py": {
+                    "url": "./app.py"
+          },
+          "puzzles/kakuro.py": {
+                    "url": "./puzzles/kakuro.py"
+          },
+          "puzzles/knights.py": {
+                    "url": "./puzzles/knights.py"
+          },
+          "puzzles/minesweeper.py": {
+                    "url": "./puzzles/minesweeper.py"
+          },
+          "puzzles/sudoku.py": {
+                    "url": "./puzzles/sudoku.py"
+          },
+          "data/kakuro_levels.json": {
+                    "url": "./data/kakuro_levels.json"
+          },
+          "data/knights_levels.json": {
+                    "url": "./data/knights_levels.json"
+          },
+          "data/minesweeper_levels.json": {
+                    "url": "./data/minesweeper_levels.json"
+          },
+          "data/sudoku_levels.json": {
+                    "url": "./data/sudoku_levels.json"
+          },
+          "puzzles/__init__.py": ""
+        },
+          streamlitConfig: { "client.toolbarMode": "viewer" },
+        },
+        document.getElementById("root"),
+      );
+    </script>
+  </body>
+</html>
