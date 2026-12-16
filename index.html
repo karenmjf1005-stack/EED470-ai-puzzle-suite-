@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>AI Puzzle Solver Suite</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.css" />
-    <style>#note{font-family:system-ui,sans-serif;text-align:center;margin-top:30vh;color:#555}</style>
+    <style>body{background:#F7F1E3}#note{font-family:system-ui,sans-serif;text-align:center;margin-top:30vh;color:#555}</style>
   </head>
   <body>
     <div id="root"><p id="note">🧩 Loading the puzzles… the first load takes about 10–20 seconds.</p></div>
@@ -44,7 +44,14 @@
           },
           "puzzles/__init__.py": ""
         },
-          streamlitConfig: { "client.toolbarMode": "viewer" },
+          streamlitConfig: {
+            "client.toolbarMode": "viewer",
+            "theme.base": "light",
+            "theme.primaryColor": "#8FAE8B",
+            "theme.backgroundColor": "#F7F1E3",
+            "theme.secondaryBackgroundColor": "#FBE0E6",
+            "theme.textColor": "#3F4F3E",
+          },
         },
         document.getElementById("root"),
       );

@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from puzzles import kakuro as ka
 from puzzles import knights as kk
@@ -13,7 +14,7 @@ from puzzles import sudoku as sd
 
 st.set_page_config(page_title="AI Puzzle Solver Suite", page_icon="🧩", layout="centered")
 S = st.session_state
-RED, GREY = "#fecaca", "#e5e7eb"
+CORAL, SAGE, CREAM, BEIGE = "#FF8F8F", "#BFD3B8", "#FFFBF5", "#F1E8D6"  # mistake, given, empty cells
 DATA = Path(__file__).parent / "data"
 TIERS = ["Beginner", "Easy", "Medium", "Hard", "Expert"]
 
@@ -22,19 +23,29 @@ TIERS = ["Beginner", "Easy", "Medium", "Hard", "Expert"]
 CSS = """
 [data-testid="InputInstructions"]{display:none}
 .block-container{padding:1rem .5rem 3rem !important}
-[class*='st-key-grid_']{max-width:520px}
-[class*='st-key-grid_'][data-testid="stVerticalBlock"],[class*='st-key-grid_'] [data-testid="stVerticalBlock"]{gap:2px !important}
-[class*='st-key-grid_'] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap !important;gap:2px !important}
+[class*='st-key-grid_']{--gap:5px;--extra:0px;--cell:min(48px,calc((min(100vw,600px) - 3rem - (var(--n) - 1) * var(--gap) - var(--extra)) / var(--n)))}
+.note{background:#FBE3E8;border-radius:12px;padding:.7rem 1rem;color:#3F4F3E;margin-bottom:1rem}
+.st-key-live{position:absolute;height:0;overflow:hidden;opacity:0;pointer-events:none}
+[class*='st-key-grid_'][data-testid="stVerticalBlock"],[class*='st-key-grid_'] [data-testid="stVerticalBlock"]{gap:var(--gap) !important}
+[class*='st-key-grid_'] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap !important;gap:var(--gap) !important;justify-content:center}
 [class*='st-key-grid_'] [data-testid="stMarkdownContainer"] p{margin:0}
-[class*='st-key-grid_'] [data-baseweb="input"]{min-height:0 !important}
-[class*='st-key-grid_'] input{padding:0 !important;height:2.2rem !important;font-size:16px !important}
-[class*='st-key-grid_'] button{padding:0 !important;min-height:2.2rem !important;line-height:1}
+[class*='st-key-grid_'] [data-baseweb="input"],[class*='st-key-grid_'] [data-baseweb="base-input"]{height:var(--cell) !important;min-height:0 !important;border-radius:9px !important}
+[class*='st-key-grid_'] [data-baseweb="input"]{border:1.5px solid #AFC3A9 !important}
+.stButton button{background:#C5D6BF;color:#2F3E2E;border:1px solid #A5BC9F;border-radius:10px}
+.stButton button:hover:not(:disabled){background:#FBDDE3;border-color:#EDA9B8;color:#2F3E2E}
+.stButton button:disabled{background:#FFFBF5;color:#2F3E2E;opacity:1}
+[data-testid="stSidebar"]{background:#FBE0E6}
+[class*='st-key-grid_'] input{padding:0 !important;height:100% !important;font-size:max(16px,calc(var(--cell)*.5)) !important}
+[class*='st-key-grid_'] button{padding:0 !important;height:var(--cell) !important;min-height:0 !important;width:100%;border-radius:9px;line-height:1}
+[class*='st-key-grid_'] button p{font-size:calc(var(--cell)*.48) !important;margin:0}
 [class*='st-key-ctl_'] [data-testid="stHorizontalBlock"]{flex-wrap:wrap !important}
-.kkb{background:#374151;color:#fff;font-size:.6rem;line-height:1.15;text-align:center;border-radius:3px;
-height:2.2rem;display:flex;flex-direction:column;justify-content:center}
+.kkb{background:#86A281;color:#fff;font-size:max(8px,calc(var(--cell)*.28));line-height:1.1;text-align:center;border-radius:9px;
+height:var(--cell);display:flex;flex-direction:column;justify-content:center}
 """
 for _sel in ('[data-testid="stColumn"]', '[data-testid="column"]'):
-    CSS += f"[class*='st-key-grid_'] {_sel}{{min-width:0 !important;flex:1 1 0 !important;width:auto !important}}"
+    CSS += f"[class*='st-key-grid_'] {_sel}{{flex:0 0 var(--cell) !important;width:var(--cell) !important;min-width:0 !important}}"
+    CSS += (f"[class*='st-key-grid_sd'] [data-testid=\"stHorizontalBlock\"] > {_sel}"
+            ":is(:nth-child(3),:nth-child(6)){margin-right:10px}")
     CSS += f"[class*='st-key-ctl_'] {_sel}{{min-width:30% !important;flex:1 1 30% !important}}"
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 
@@ -54,9 +65,19 @@ def digit(text):
 
 def paint(prefix, colors):
     css = f"[class*='st-key-{prefix}'] input{{text-align:center;font-weight:700;}}"
-    css += "".join(f".st-key-{prefix}{k} input{{background:{v} !important;"
-                   f"-webkit-text-fill-color:#111 !important;}}" for k, v in colors.items())
+    css += "".join(f".st-key-{prefix}{k} :is([data-baseweb='input'],[data-baseweb='base-input'],input)"
+                   f"{{background:{v} !important;}}.st-key-{prefix}{k} input{{-webkit-text-fill-color:#2F3E2E !important;}}"
+                   for k, v in colors.items())
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
+def grid_vars(name, n, extra="0px"):
+    st.markdown(f"<style>[class*='st-key-grid_{name}']{{--n:{n};--extra:{extra}}}</style>",
+                unsafe_allow_html=True)
+
+
+def note(text):
+    st.markdown(f"<div class='note'>{text}</div>", unsafe_allow_html=True)
 
 
 def cells_text(cells):
@@ -135,28 +156,6 @@ def sd_solve():
             for c in range(9):
                 S[f"sdc_{r}{c}"] = str(g[r][c])
 
-
-def sd_custom():
-    S.sd_err = None
-    try:
-        g = sd.parse(S.txt_sd)
-    except ValueError as e:
-        S.sd_err = str(e)
-        return
-    bad = sd.conflicts(g)
-    if bad:
-        S.sd_err = "Those starting numbers break the rules at " + cells_text(bad)
-        return
-    n = sd.count_solutions([row[:] for row in g])
-    if n == 0:
-        S.sd_err = "This puzzle has no solution."
-        return
-    sol = [row[:] for row in g]
-    sd.solve(sol)
-    sd_load(g, sol, n == 1, None if n == 1 else
-            "This puzzle has several solutions, so only rule-breaking entries are flagged.", True)
-
-
 def tab_sudoku():
     with st.container(key="ctl_sd"):
         L, done = level_bar("sd")
@@ -174,8 +173,9 @@ def tab_sudoku():
     wrong = {(r, c) for r in range(9) for c in range(9)
              if p["uniq"] and g[r][c] and not p["giv"][r][c] and g[r][c] != p["sol"][r][c]}
     bad = {x for x in sd.conflicts(g) if not p["giv"][x[0]][x[1]]} | wrong | junk
-    colors = {f"{r}{c}": GREY for r in range(9) for c in range(9) if p["giv"][r][c]}
-    colors.update({f"{r}{c}": RED for r, c in bad})
+    colors = {f"{r}{c}": CREAM if (r // 3 + c // 3) % 2 == 0 else BEIGE for r in range(9) for c in range(9)}
+    colors.update({f"{r}{c}": SAGE for r in range(9) for c in range(9) if p["giv"][r][c]})
+    colors.update({f"{r}{c}": CORAL for r, c in bad})
     paint("sdc_", colors)
 
     if junk:
@@ -185,8 +185,7 @@ def tab_sudoku():
     elif all(all(row) for row in g):
         win("sd", L, done, p["custom"])
     else:
-        st.info(f"{sum(row.count(0) for row in g)} empty cells left · no mistakes so far "
-                "(press Enter or tap away after typing)")
+        note(f"{sum(row.count(0) for row in g)} empty cells left · no mistakes so far")
     if p["note"]:
         st.warning(p["note"])
     if p["stats"]:
@@ -194,20 +193,15 @@ def tab_sudoku():
         st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · "
                    f"{s['nodes']} search nodes · {s['backtracks']} backtracks (MRV backtracking)")
 
+    grid_vars("sd", 9, "20px")
     with st.container(key="grid_sd"):
         for r in range(9):
             cols = st.columns(9, gap="small")
             for c in range(9):
                 cols[c].text_input(f"R{r + 1}C{c + 1}", key=f"sdc_{r}{c}", max_chars=1,
                                    label_visibility="collapsed", disabled=bool(p["giv"][r][c]))
-
-    with st.expander("Enter your own puzzle"):
-        st.text_area("9 rows of 9 digits (0 or . = blank)", key="txt_sd", height=200,
-                     value="530070000\n600195000\n098000060\n800060003\n400803001\n700020006\n060000280\n000419005\n000080079")
-        st.button("Load puzzle", key="b_sd_sd_custom", on_click=sd_custom)
-        if S.get("sd_err"):
-            st.error(f"Input mistake: {S.sd_err}")
-
+            if r in (2, 5):
+                st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
 # ──────────────────────────── Minesweeper ────────────────────────────
 def ms_level(L):
@@ -289,10 +283,11 @@ def tab_minesweeper():
     elif wrong and show:
         st.warning(f"❌ Wrong flag(s) - no mine at {cells_text(wrong)}. Tap them in Flag mode to remove.")
     elif S.get("ms_msg"):
-        st.info(S.ms_msg)
+        note(S.ms_msg)
     st.caption(f"Mines left to flag: {len(g['mines']) - len(g['flags'])} · "
               "every level can be solved by logic alone")
 
+    grid_vars("ms", g["C"])
     with st.container(key="grid_ms"):
         for r in range(g["R"]):
             cols = st.columns(g["C"], gap="small")
@@ -300,26 +295,6 @@ def tab_minesweeper():
                 cols[c].button(ms_label(g, r, c, show), key=f"msc_{r}_{c}", on_click=ms_click,
                                args=(r, c), use_container_width=True,
                                disabled=bool(g["lost"]) or won or (r, c) in g["open"])
-
-    with st.expander("Analyze your own board"):
-        txt = st.text_area("Use ? for hidden cells and 0-8 for clues", key="txt_ms", height=150,
-                           value="1 ? 2 ? ?\n1 ? ? ? ?\n? ? 1 ? ?\n? ? 0 1 ?\n? 1 ? ? ?")
-        if st.button("Analyze board"):
-            try:
-                b = ms.parse_board(txt)
-            except ValueError as e:
-                st.error(f"Input mistake: {e}")
-                return
-            mines, safe, bad = ms.infer(b)
-            if bad:
-                st.error("Contradictory clues - these numbers can't all be right.")
-                return
-            st.code("\n".join(" ".join(
-                "M" if (r, c) in mines else str(b[r][c]) if b[r][c] is not None
-                else "S" if (r, c) in safe else "?" for c in range(len(b[0])))
-                for r in range(len(b))))
-            st.caption("M = mine, S = safe, ? = cannot be decided by logic alone")
-
 
 # ───────────────────────── Knights and Knaves ─────────────────────────
 def tab_knights():
@@ -362,16 +337,6 @@ def tab_knights():
                    "if it appears in none of them.")
     if all(r is True for r in results):
         win("kk", L, done, custom=edit)
-
-    with st.expander("🤖 Show the AI's solution"):
-        t = time.perf_counter()
-        st.write("**Model checking** (tries all 2ⁿ assignments):",
-                 [{p: "Knight" if v else "Knave" for p, v in s.items()} for s in sols])
-        proven = kk.resolution(people, stm)
-        st.write("**Resolution** (proved from the knowledge base):",
-                 {p: "Knight" if v else "Knave" for p, v in proven.items()} or "nothing definite")
-        st.caption(f"{time.perf_counter() - t:.4f}s")
-
 
 # ───────────────────────────── Kakuro ─────────────────────────────
 def ka_level(L):
@@ -439,7 +404,8 @@ def tab_kakuro():
     whites = [(r, c) for r in range(H) for c in range(W) if p["white"][r][c]]
     wrong = {x for x in whites if g[x[0]][x[1]] and x not in p["giv"] and g[x[0]][x[1]] != p["sol"][x[0]][x[1]]}
     bad = wrong | junk
-    paint("kac_", {**{f"{L}_{r}{c}": GREY for r, c in p["giv"]}, **{f"{L}_{r}{c}": RED for r, c in bad}})
+    paint("kac_", {**{f"{L}_{r}{c}": CREAM for r, c in whites}, **{f"{L}_{r}{c}": SAGE for r, c in p["giv"]},
+                   **{f"{L}_{r}{c}": CORAL for r, c in bad}})
 
     if junk:
         st.error("Only the digits 1-9 are allowed: " + cells_text(junk))
@@ -450,13 +416,14 @@ def tab_kakuro():
     elif all(g[r][c] for r, c in whites):
         win("ka", L, done)
     else:
-        st.info(f"{sum(1 for r, c in whites if not g[r][c])} cells left · no mistakes so far. "
+        note(f"{sum(1 for r, c in whites if not g[r][c])} cells left · no mistakes so far. "
                 "Each run adds up to its clue; no digit repeats in a run.")
     if S.get("ka_info"):
         ok, t, n = S.ka_info
         st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · {n} search nodes "
                    "(constraint propagation + MRV)")
 
+    grid_vars("ka", W)
     with st.container(key="grid_ka"):
         for r in range(H):
             cols = st.columns(W, gap="small")
@@ -492,3 +459,29 @@ with t3:
     tab_knights()
 with t4:
     tab_kakuro()
+
+
+# Live checking: Streamlit normally submits a text box only on Enter or when you tap away.
+# This script (run once, in the page itself) presses Enter for you right after every digit.
+LIVE_CODE = """(function () {
+  if (window.__liveTyping) return;
+  window.__liveTyping = true;
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.tagName !== 'INPUT' || !el.closest("[class*='st-key-grid_']")) return;
+    setTimeout(function () {
+      ['keydown', 'keypress', 'keyup'].forEach(function (t) {
+        el.dispatchEvent(new KeyboardEvent(t, {key: 'Enter', code: 'Enter', keyCode: 13, charCode: 13,
+                                              which: 13, bubbles: true, cancelable: true}));
+      });
+    }, 0);
+  }, true);
+})();"""
+LIVE_HTML = ("<script>var d = window.parent.document; if (!d.getElementById('live-typing')) {"
+             "var s = d.createElement('script'); s.id = 'live-typing'; "
+             f"s.textContent = {json.dumps(LIVE_CODE)}; d.head.appendChild(s);}}</script>")
+with st.container(key="live"):
+    if hasattr(st, "iframe"):  # newer Streamlit; components.html is being retired
+        st.iframe(LIVE_HTML, height=1)
+    else:  # older Streamlit (e.g. the in-browser build)
+        components.html(LIVE_HTML, height=0)
