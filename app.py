@@ -33,10 +33,10 @@ html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 [data-testid="InputInstructions"]{display:none}
 .block-container{padding:.8rem .5rem 3rem !important;max-width:760px}
 h1{color:#3F6B47;font-size:clamp(1.4rem,6vw,2.3rem) !important;padding:0 0 .5rem !important}
-[data-testid="stSidebar"]{background:#FBE0E6}
-.note{background:#FBE0E6;border-radius:12px;padding:.65rem .9rem;color:#2F3E2E;margin:.25rem 0 .75rem}
-.stButton button{background:#F8CBD6;color:#2F3E2E;border:1px solid #EDA9B8;border-radius:10px}
-.stButton button:hover:not(:disabled){background:#FBDDE3;border-color:#E58FA3;color:#2F3E2E}
+[data-testid="stSidebar"]{background:#EFD3D9}
+.note{background:#EFD3D9;border-radius:12px;padding:.65rem .9rem;color:#2F3E2E;margin:.25rem 0 .75rem}
+.stButton button{background:#E8BCC6;color:#2F3E2E;border:1px solid #D69DAA;border-radius:10px}
+.stButton button:hover:not(:disabled){background:#EDC9D1;border-color:#C98796;color:#2F3E2E}
 .stButton button:disabled{opacity:1;color:#2F3E2E}
 [class*='st-key-grid_']{--gap:5px;--extra:0px;--cell:min(48px,calc((min(100vw,760px) - 2rem - (var(--n) - 1) * var(--gap) - var(--extra)) / var(--n)))}
 [class*='st-key-grid_'][data-testid="stVerticalBlock"],[class*='st-key-grid_'] [data-testid="stVerticalBlock"]{gap:var(--gap) !important}
@@ -84,7 +84,7 @@ if "prog" not in S:
         S.prog = {}
     for _k, _v in {"done": {}, "last": {}, "saves": {}, "game": "sd"}.items():
         S.prog.setdefault(_k, _v)
-    S.mist = {}
+    S.mist, S.gen = {}, {}
 
 
 def sv(key, L):
@@ -202,22 +202,32 @@ def sd_level(L):
         e = levels("sudoku")[str(L)]
         grid = lambda t: [[int(t[r * 9 + c]) for c in range(9)] for r in range(9)]
         giv, sol = grid(e["p"]), grid(e["s"])
-    S.sud, S.cur_sd = {"giv": giv, "sol": sol, "stats": None, "ai": bool(rec.get("a"))}, L
+    init = [[str(giv[r][c]) if giv[r][c] else rec.get("e", {}).get(f"{r}{c}", "") for c in range(9)]
+            for r in range(9)]
+    # Cells get their starting digits through value= under a brand-new key (never by writing to
+    # session_state beforehand), so they are drawn correctly on the very first paint.
+    S.gen["sd"] = S.gen.get("sd", 0) + 1
+    S.sud, S.cur_sd = {"giv": giv, "sol": sol, "init": init, "stats": None, "ai": bool(rec.get("a"))}, L
     S.mist["sd"] = {"n": rec.get("m", 0), "prev": None}
-    for r in range(9):
-        for c in range(9):
-            S[f"sdc_{r}{c}"] = str(giv[r][c]) if giv[r][c] else rec.get("e", {}).get(f"{r}{c}", "")
 
 
 def sd_read():
+    p = S.sud
     g, junk = [[0] * 9 for _ in range(9)], set()
     for r in range(9):
         for c in range(9):
-            v, ok = digit(S.get(f"sdc_{r}{c}"))
+            v, ok = digit(S.get(f"sdc_{S.gen['sd']}_{r}{c}", p["init"][r][c]))
             g[r][c] = v
             if not ok:
                 junk.add((r, c))
     return g, junk
+
+
+def sd_apply(cells):
+    """Hint / solve: rebuild the cells with the player's entries plus the given changes."""
+    p, (cur, _) = S.sud, sd_read()
+    p["init"] = [[str(cells.get((r, c), cur[r][c]) or "") for c in range(9)] for r in range(9)]
+    S.gen["sd"] += 1
 
 
 def sd_hint():
@@ -226,7 +236,7 @@ def sd_hint():
             if not p["giv"][r][c] and cur[r][c] != p["sol"][r][c]]
     if todo:
         r, c = random.choice(todo)
-        S[f"sdc_{r}{c}"] = str(p["sol"][r][c])
+        sd_apply({(r, c): p["sol"][r][c]})
 
 
 def sd_solve():
@@ -236,9 +246,7 @@ def sd_solve():
     ok = sd.solve(g, stats)
     p["stats"], p["ai"] = (ok, time.perf_counter() - t, stats), True
     if ok:
-        for r in range(9):
-            for c in range(9):
-                S[f"sdc_{r}{c}"] = str(g[r][c])
+        sd_apply({(r, c): g[r][c] for r in range(9) for c in range(9)})
 
 
 def tab_sudoku():
@@ -248,13 +256,14 @@ def tab_sudoku():
     p = S.sud
     controls("sd", L, sd_level, [("💡 Hint", sd_hint, ()), ("🤖 Solve", sd_solve, ())])
 
+    gid = S.gen["sd"]
     g, junk = sd_read()
     wrong = {(r, c) for r in range(9) for c in range(9)
              if g[r][c] and not p["giv"][r][c] and g[r][c] != p["sol"][r][c]}
     bad = {x for x in sd.conflicts(g) if not p["giv"][x[0]][x[1]]} | wrong | junk
-    colors = {f"{r}{c}": WHITE if (r // 3 + c // 3) % 2 == 0 else MIST for r in range(9) for c in range(9)}
-    colors.update({f"{r}{c}": SAGE for r in range(9) for c in range(9) if p["giv"][r][c]})
-    colors.update({f"{r}{c}": CORAL for r, c in bad})
+    colors = {f"{gid}_{r}{c}": WHITE if (r // 3 + c // 3) % 2 == 0 else MIST for r in range(9) for c in range(9)}
+    colors.update({f"{gid}_{r}{c}": SAGE for r in range(9) for c in range(9) if p["giv"][r][c]})
+    colors.update({f"{gid}_{r}{c}": CORAL for r, c in bad})
     paint("sdc_", colors)
 
     n = tally("sd", {(x, g[x[0]][x[1]]) for x in bad})
@@ -268,9 +277,9 @@ def tab_sudoku():
     else:
         note(f"{sum(row.count(0) for row in g)} cells left" + tail)
     if p["stats"]:
-        ok, t, s = p["stats"]
+        ok, t, s_ = p["stats"]
         st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · "
-                   f"{s['nodes']} search nodes · {s['backtracks']} backtracks (MRV backtracking)")
+                   f"{s_['nodes']} search nodes · {s_['backtracks']} backtracks (MRV backtracking)")
     put("sd", L, {"v": variant("sd", L), "m": n, "a": p["ai"],
                   "e": {f"{r}{c}": str(g[r][c]) for r in range(9) for c in range(9)
                         if g[r][c] and not p["giv"][r][c]}})
@@ -280,8 +289,8 @@ def tab_sudoku():
         for r in range(9):
             cols = st.columns(9, gap="small")
             for c in range(9):
-                cols[c].text_input(f"R{r + 1}C{c + 1}", key=f"sdc_{r}{c}", max_chars=1,
-                                   label_visibility="collapsed", disabled=bool(p["giv"][r][c]))
+                cols[c].text_input(f"R{r + 1}C{c + 1}", key=f"sdc_{gid}_{r}{c}", value=p["init"][r][c],
+                                   max_chars=1, label_visibility="collapsed", disabled=bool(p["giv"][r][c]))
             if r in (2, 5):
                 st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
@@ -402,10 +411,9 @@ def kk_level(L):
         stm = lv.knights(L, variant("kk", L))
     else:
         stm = {p: tuple(s) for p, s in levels("knights")[str(L)]["s"].items()}
-    S.kkp, S.cur_kk = stm, L
+    S.gen["kk"] = S.gen.get("kk", 0) + 1
+    S.kkp, S.kki, S.cur_kk = stm, {p: rec.get("g", {}).get(p, "?") for p in stm}, L
     S.mist["kk"] = {"n": rec.get("m", 0), "prev": None}
-    for p in stm:
-        S[f"kkg_{L}_{p}"] = rec.get("g", {}).get(p, "?")
 
 
 def tab_knights():
@@ -421,20 +429,20 @@ def tab_knights():
 
     sols = kk.solve(people, stm)
     st.markdown("**Who is who?**")
-    results, guesses = {}, {}
+    results, guesses, choices = {}, {}, ["?", "Knight", "Knave"]
     for p in people:
         c1, c2 = st.columns([2, 3])
-        guesses[p] = c1.selectbox(f"{p} is a…", ["?", "Knight", "Knave"], key=f"kkg_{L}_{p}")
+        guesses[p] = c1.selectbox(f"{p} is a…", choices, key=f"kkg_{S.gen['kk']}_{p}",
+                                  index=choices.index(S.kki[p]))
         if guesses[p] != "?":
             results[p] = any(s[p] == (guesses[p] == "Knight") for s in sols)
             c2.markdown("✅ Consistent with the statements" if results[p]
                         else f"❌ Mistake - {p} can't be a {guesses[p]}")
     n = tally("kk", {(p, guesses[p]) for p, ok in results.items() if not ok})
-    tail = f"Mistakes this level: {n}"
     if len(results) == len(people) and all(results.values()):
         win("kk", L, done, n)
     else:
-        note(tail)
+        note(f"Mistakes this level: {n}")
     put("kk", L, {"v": variant("kk", L), "m": n, "g": guesses})
 
 
@@ -444,34 +452,36 @@ def ka_level(L):
     entry = ka.make_level(L, seed=variant("ka", L)) if variant("ka", L) else levels("kakuro")[str(L)]
     p = S.kap = ka.parse(entry)
     p["L"], p["ai"] = L, bool(rec.get("a"))
+    p["init"] = {(r, c): str(p["giv"].get((r, c), "")) or rec.get("e", {}).get(f"{r}{c}", "")
+                 for r in range(p["H"]) for c in range(p["W"]) if p["white"][r][c]}
+    S.gen["ka"] = S.gen.get("ka", 0) + 1
     S.cur_ka, S.ka_info = L, None
     S.mist["ka"] = {"n": rec.get("m", 0), "prev": None}
-    for r in range(p["H"]):
-        for c in range(p["W"]):
-            if p["white"][r][c]:
-                S[f"kac_{L}_{r}{c}"] = str(p["giv"].get((r, c), "")) or rec.get("e", {}).get(f"{r}{c}", "")
 
 
 def ka_read():
     p = S.kap
     g, junk = [[0] * p["W"] for _ in range(p["H"])], set()
-    for r in range(p["H"]):
-        for c in range(p["W"]):
-            if p["white"][r][c]:
-                v, ok = digit(S.get(f"kac_{p['L']}_{r}{c}"))
-                g[r][c] = v
-                if not ok:
-                    junk.add((r, c))
+    for (r, c), init in p["init"].items():
+        v, ok = digit(S.get(f"kac_{S.gen['ka']}_{r}{c}", init))
+        g[r][c] = v
+        if not ok:
+            junk.add((r, c))
     return g, junk
+
+
+def ka_apply(cells):
+    p, (cur, _) = S.kap, ka_read()
+    p["init"] = {x: str(cells.get(x, cur[x[0]][x[1]]) or "") for x in p["init"]}
+    S.gen["ka"] += 1
 
 
 def ka_hint():
     p, (cur, _) = S.kap, ka_read()
-    todo = [(r, c) for r in range(p["H"]) for c in range(p["W"]) if p["white"][r][c]
-            and (r, c) not in p["giv"] and cur[r][c] != p["sol"][r][c]]
+    todo = [x for x in p["init"] if x not in p["giv"] and cur[x[0]][x[1]] != p["sol"][x[0]][x[1]]]
     if todo:
         r, c = random.choice(todo)
-        S[f"kac_{p['L']}_{r}{c}"] = str(p["sol"][r][c])
+        ka_apply({(r, c): p["sol"][r][c]})
 
 
 def ka_solve():
@@ -479,8 +489,8 @@ def ka_solve():
     t = time.perf_counter()
     sols, nodes, _ = ka.solve(p["runs"], p["giv"], 1)
     S.ka_info, p["ai"] = (bool(sols), time.perf_counter() - t, nodes), True
-    for (r, c), d in (sols[0] if sols else {}).items():
-        S[f"kac_{p['L']}_{r}{c}"] = str(d)
+    if sols:
+        ka_apply(sols[0])
 
 
 def tab_kakuro():
@@ -491,13 +501,14 @@ def tab_kakuro():
     H, W = p["H"], p["W"]
     controls("ka", L, ka_level, [("💡 Hint", ka_hint, ()), ("🤖 Solve", ka_solve, ())])
 
+    gid = S.gen["ka"]
     g, junk = ka_read()
     errs = ka.bad_runs(g, p["runs"])
-    whites = [(r, c) for r in range(H) for c in range(W) if p["white"][r][c]]
+    whites = list(p["init"])
     wrong = {x for x in whites if g[x[0]][x[1]] and x not in p["giv"] and g[x[0]][x[1]] != p["sol"][x[0]][x[1]]}
     bad = wrong | junk
-    paint("kac_", {**{f"{L}_{r}{c}": WHITE for r, c in whites}, **{f"{L}_{r}{c}": SAGE for r, c in p["giv"]},
-                   **{f"{L}_{r}{c}": CORAL for r, c in bad}})
+    paint("kac_", {**{f"{gid}_{r}{c}": WHITE for r, c in whites}, **{f"{gid}_{r}{c}": SAGE for r, c in p["giv"]},
+                   **{f"{gid}_{r}{c}": CORAL for r, c in bad}})
 
     n = tally("ka", {(x, g[x[0]][x[1]]) for x in bad})
     tail = f" · Mistakes this level: {n}"
@@ -524,8 +535,8 @@ def tab_kakuro():
             cols = st.columns(W, gap="small")
             for c in range(W):
                 if p["white"][r][c]:
-                    cols[c].text_input(f"R{r + 1}C{c + 1}", key=f"kac_{L}_{r}{c}", max_chars=1,
-                                       label_visibility="collapsed", disabled=(r, c) in p["giv"])
+                    cols[c].text_input(f"R{r + 1}C{c + 1}", key=f"kac_{gid}_{r}{c}", value=p["init"][(r, c)],
+                                       max_chars=1, label_visibility="collapsed", disabled=(r, c) in p["giv"])
                 else:
                     cl = p["clues"].get((r, c), {})
                     txt = "<br>".join(([f"↓{cl['v']}"] if "v" in cl else []) +
