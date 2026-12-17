@@ -3,17 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#DCE8D6" />
     <title>AI Puzzle Solver Suite</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.css" />
-    <style>body{background:#F7F1E3}#note{font-family:system-ui,sans-serif;text-align:center;margin-top:30vh;color:#555}</style>
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.js" />
+    <style>
+      body{margin:0;background:#DCE8D6}
+      #splash{position:fixed;inset:0;z-index:2147483647;background:#DCE8D6;display:flex;flex-direction:column;
+        align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#3F6B47;transition:opacity .4s}
+      #splash i{width:44px;height:44px;border:5px solid #FBE0E6;border-top-color:#6F9B6A;border-radius:50%;
+        animation:spin 1s linear infinite;margin-bottom:14px}
+      @keyframes spin{to{transform:rotate(360deg)}}
+    </style>
   </head>
   <body>
-    <div id="root"><p id="note">🧩 Loading the puzzles… the first load takes about 10–20 seconds.</p></div>
+    <div id="splash"><i></i><div>🧩 Getting your puzzles ready…</div></div>
+    <div id="root"></div>
     <script type="module">
       import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@0.85.1/build/stlite.js";
+      // hide the loader (and stlite's own progress messages) once the game is on screen
+      const hide = () => { const s = document.getElementById("splash"); if (s) { s.style.opacity = 0; setTimeout(() => s.remove(), 500); } };
+      const timer = setInterval(() => { if (document.querySelector("h1")) { clearInterval(timer); setTimeout(hide, 300); } }, 150);
+      setTimeout(() => { clearInterval(timer); hide(); }, 90000);
       mount(
         {
           entrypoint: "app.py",
+          idbfsMountpoints: ["/mnt"], // progress is saved here and survives closing the site
           files: {
           "app.py": {
                     "url": "./app.py"
@@ -23,6 +39,9 @@
           },
           "puzzles/knights.py": {
                     "url": "./puzzles/knights.py"
+          },
+          "puzzles/levels.py": {
+                    "url": "./puzzles/levels.py"
           },
           "puzzles/minesweeper.py": {
                     "url": "./puzzles/minesweeper.py"
@@ -47,10 +66,10 @@
           streamlitConfig: {
             "client.toolbarMode": "viewer",
             "theme.base": "light",
-            "theme.primaryColor": "#8FAE8B",
-            "theme.backgroundColor": "#F7F1E3",
+            "theme.primaryColor": "#6F9B6A",
+            "theme.backgroundColor": "#DCE8D6",
             "theme.secondaryBackgroundColor": "#FBE0E6",
-            "theme.textColor": "#3F4F3E",
+            "theme.textColor": "#2F3E2E",
           },
         },
         document.getElementById("root"),

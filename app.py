@@ -1,6 +1,8 @@
 """AI Puzzle Solver Suite - run with: streamlit run app.py"""
 import json
+import os
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -9,47 +11,118 @@ import streamlit.components.v1 as components
 
 from puzzles import kakuro as ka
 from puzzles import knights as kk
+from puzzles import levels as lv
 from puzzles import minesweeper as ms
 from puzzles import sudoku as sd
 
-st.set_page_config(page_title="AI Puzzle Solver Suite", page_icon="🧩", layout="centered")
+st.set_page_config(page_title="AI Puzzle Solver Suite", page_icon="🧩", layout="centered",
+                   initial_sidebar_state="collapsed")
 S = st.session_state
-CORAL, SAGE, CREAM, BEIGE = "#FF8F8F", "#BFD3B8", "#FFFBF5", "#F1E8D6"  # mistake, given, empty cells
+CORAL, SAGE, WHITE, MIST = "#FF8F8F", "#B5CDAE", "#FFFFFF", "#EAF2E7"  # mistake, given, empty cells
 DATA = Path(__file__).parent / "data"
 TIERS = ["Beginner", "Easy", "Medium", "Hard", "Expert"]
+GAMES = {"sd": "Sudoku", "ms": "Mines", "kk": "Knights", "ka": "Kakuro"}
 
-# Phone support: Streamlit stacks columns on narrow screens, which breaks grids.
-# Containers keyed grid_* keep their columns in one row; ctl_* rows wrap into rows of 3.
+# Theme: sage-mist background, baby-pink buttons/sidebar, sage cells.
+# Phones/tablets: grid_* containers keep columns in one row (Streamlit would stack them) and every
+# cell is a square (--cell) that shrinks to fit the screen; ctl_* rows wrap their buttons.
 CSS = """
+.stApp{background:#DCE8D6}
+[data-testid="stToolbar"],[data-testid="stDecoration"],footer{display:none !important}
+html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 [data-testid="InputInstructions"]{display:none}
-.block-container{padding:1rem .5rem 3rem !important}
-[class*='st-key-grid_']{--gap:5px;--extra:0px;--cell:min(48px,calc((min(100vw,600px) - 3rem - (var(--n) - 1) * var(--gap) - var(--extra)) / var(--n)))}
-.note{background:#FBE3E8;border-radius:12px;padding:.7rem 1rem;color:#3F4F3E;margin-bottom:1rem}
-.st-key-live{position:absolute;height:0;overflow:hidden;opacity:0;pointer-events:none}
+.block-container{padding:.8rem .5rem 3rem !important;max-width:760px}
+h1{color:#3F6B47;font-size:clamp(1.4rem,6vw,2.3rem) !important;padding:0 0 .5rem !important}
+[data-testid="stSidebar"]{background:#FBE0E6}
+.note{background:#FBE0E6;border-radius:12px;padding:.65rem .9rem;color:#2F3E2E;margin:.25rem 0 .75rem}
+.stButton button{background:#F8CBD6;color:#2F3E2E;border:1px solid #EDA9B8;border-radius:10px}
+.stButton button:hover:not(:disabled){background:#FBDDE3;border-color:#E58FA3;color:#2F3E2E}
+.stButton button:disabled{opacity:1;color:#2F3E2E}
+[class*='st-key-grid_']{--gap:5px;--extra:0px;--cell:min(48px,calc((min(100vw,760px) - 2rem - (var(--n) - 1) * var(--gap) - var(--extra)) / var(--n)))}
 [class*='st-key-grid_'][data-testid="stVerticalBlock"],[class*='st-key-grid_'] [data-testid="stVerticalBlock"]{gap:var(--gap) !important}
 [class*='st-key-grid_'] [data-testid="stHorizontalBlock"]{flex-wrap:nowrap !important;gap:var(--gap) !important;justify-content:center}
 [class*='st-key-grid_'] [data-testid="stMarkdownContainer"] p{margin:0}
 [class*='st-key-grid_'] [data-baseweb="input"],[class*='st-key-grid_'] [data-baseweb="base-input"]{height:var(--cell) !important;min-height:0 !important;border-radius:9px !important}
-[class*='st-key-grid_'] [data-baseweb="input"]{border:1.5px solid #AFC3A9 !important}
-.stButton button{background:#C5D6BF;color:#2F3E2E;border:1px solid #A5BC9F;border-radius:10px}
-.stButton button:hover:not(:disabled){background:#FBDDE3;border-color:#EDA9B8;color:#2F3E2E}
-.stButton button:disabled{background:#FFFBF5;color:#2F3E2E;opacity:1}
-[data-testid="stSidebar"]{background:#FBE0E6}
-[class*='st-key-grid_'] input{padding:0 !important;height:100% !important;font-size:max(16px,calc(var(--cell)*.5)) !important}
-[class*='st-key-grid_'] button{padding:0 !important;height:var(--cell) !important;min-height:0 !important;width:100%;border-radius:9px;line-height:1}
+[class*='st-key-grid_'] [data-baseweb="input"]{border:1.5px solid #8FAE8B !important}
+[class*='st-key-grid_'] input{padding:0 !important;height:100% !important;text-align:center;font-weight:700;color:#2F3E2E !important;-webkit-text-fill-color:#2F3E2E !important;font-size:max(16px,calc(var(--cell)*.5)) !important}
+[class*='st-key-grid_'] button{padding:0 !important;height:var(--cell) !important;min-height:0 !important;width:100%;border-radius:9px;background:#A9C3A3;border:1.5px solid #8FAE8B;line-height:1}
+[class*='st-key-grid_'] button:hover:not(:disabled){background:#BBD2B5;border-color:#8FAE8B}
+[class*='st-key-grid_'] button:disabled{background:#FFFFFF}
 [class*='st-key-grid_'] button p{font-size:calc(var(--cell)*.48) !important;margin:0}
-[class*='st-key-ctl_'] [data-testid="stHorizontalBlock"]{flex-wrap:wrap !important}
-.kkb{background:#86A281;color:#fff;font-size:max(8px,calc(var(--cell)*.28));line-height:1.1;text-align:center;border-radius:9px;
+[class*='st-key-ctl_'] [data-testid="stHorizontalBlock"]{flex-wrap:wrap !important;gap:.4rem !important}
+.kkb{background:#5F8566;color:#fff;font-size:max(8px,calc(var(--cell)*.28));line-height:1.1;text-align:center;border-radius:9px;
 height:var(--cell);display:flex;flex-direction:column;justify-content:center}
+.st-key-live{position:absolute;height:0;overflow:hidden;opacity:0;pointer-events:none}
 """
 for _sel in ('[data-testid="stColumn"]', '[data-testid="column"]'):
     CSS += f"[class*='st-key-grid_'] {_sel}{{flex:0 0 var(--cell) !important;width:var(--cell) !important;min-width:0 !important}}"
     CSS += (f"[class*='st-key-grid_sd'] [data-testid=\"stHorizontalBlock\"] > {_sel}"
             ":is(:nth-child(3),:nth-child(6)){margin-right:10px}")
-    CSS += f"[class*='st-key-ctl_'] {_sel}{{min-width:30% !important;flex:1 1 30% !important}}"
+    CSS += f"[class*='st-key-ctl_'] {_sel}{{min-width:22% !important;flex:1 1 22% !important}}"
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 
 
+# ───────────────────────── saving progress ─────────────────────────
+# In the browser build the folder /mnt lives in IndexedDB (see index.html), so progress survives closing
+# the site. Elsewhere set PUZZLE_SAVE=/path/progress.json to save to a file; otherwise it lasts for the session.
+SAVE = Path(os.environ["PUZZLE_SAVE"]) if os.environ.get("PUZZLE_SAVE") else (
+    Path("/mnt/progress.json") if sys.platform == "emscripten" else None)
+
+
+def prog_save():
+    if SAVE:
+        try:
+            SAVE.write_text(json.dumps(S.prog))
+        except OSError:
+            pass
+
+
+if "prog" not in S:
+    try:
+        S.prog = json.loads(SAVE.read_text()) if SAVE else {}
+    except (OSError, ValueError):
+        S.prog = {}
+    for _k, _v in {"done": {}, "last": {}, "saves": {}, "game": "sd"}.items():
+        S.prog.setdefault(_k, _v)
+    S.mist = {}
+
+
+def sv(key, L):
+    return S.prog["saves"].get(f"{key}:{L}", {})
+
+
+def variant(key, L):
+    return sv(key, L).get("v", 0)
+
+
+def put(key, L, rec):
+    rec = json.loads(json.dumps(rec))
+    if S.prog["saves"].get(f"{key}:{L}") != rec:
+        S.prog["saves"][f"{key}:{L}"] = rec
+        prog_save()
+
+
+def new_variant(key, L, loader):
+    """Another puzzle with the same difficulty."""
+    S.prog["saves"][f"{key}:{L}"] = {"v": variant(key, L) + 1}
+    loader(L)
+
+
+def reset_level(key, L, loader):
+    S.prog["saves"][f"{key}:{L}"] = {"v": variant(key, L)}
+    loader(L)
+
+
+def tally(key, active):
+    """Count every wrong entry once, even after it is fixed."""
+    m = S.mist[key]
+    if m["prev"] is not None:
+        m["n"] += len(active - m["prev"])
+    m["prev"] = set(active)
+    return m["n"]
+
+
+# ───────────────────────────── helpers ─────────────────────────────
 @st.cache_data
 def levels(name):
     return json.loads((DATA / f"{name}_levels.json").read_text())
@@ -64,10 +137,8 @@ def digit(text):
 
 
 def paint(prefix, colors):
-    css = f"[class*='st-key-{prefix}'] input{{text-align:center;font-weight:700;}}"
-    css += "".join(f".st-key-{prefix}{k} :is([data-baseweb='input'],[data-baseweb='base-input'],input)"
-                   f"{{background:{v} !important;}}.st-key-{prefix}{k} input{{-webkit-text-fill-color:#2F3E2E !important;}}"
-                   for k, v in colors.items())
+    css = "".join(f".st-key-{prefix}{k} :is([data-baseweb='input'],[data-baseweb='base-input'],input)"
+                  f"{{background:{v} !important;}}" for k, v in colors.items())
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
@@ -85,12 +156,14 @@ def cells_text(cells):
 
 
 def level_bar(key):
-    """Level picker + progress. Progress lasts for the browser session."""
-    done = S.setdefault(f"done_{key}", set())
-    S.setdefault(f"lv_{key}", 1)
+    done = set(S.prog["done"].get(key, []))
+    S.setdefault(f"lv_{key}", S.prog["last"].get(key, 1))
     L = st.selectbox("Level", range(1, 51), key=f"lv_{key}", format_func=lambda l: (
         f"Level {l} · {TIERS[(l - 1) // 10]}" + (" ✅" if l in done else "")))
     st.progress(len(done) / 50, text=f"{len(done)}/50 levels completed")
+    if S.prog["last"].get(key) != L:
+        S.prog["last"][key] = L
+        prog_save()
     return L, done
 
 
@@ -98,31 +171,42 @@ def next_level(key):
     S[f"lv_{key}"] = min(50, S[f"lv_{key}"] + 1)
 
 
-def win(key, L, done, custom=False):
-    st.success("🎉 Solved!")
-    if not custom:
-        done.add(L)
-        if L < 50:
-            st.button("Next level ▶", on_click=next_level, args=(key,), key=f"next_{key}")
+def win(key, L, done, n, ai=False):
+    if ai:
+        st.warning("🤖 The AI solved this one, so it isn't marked as completed. Tap 🔀 New to try another puzzle.")
+        return
+    st.success(f"🎉 Solved! Mistakes this level: {n}")
+    if L not in done:
+        S.prog["done"].setdefault(key, []).append(L)
+        prog_save()
+    if L < 50:
+        st.button("Next level ▶", on_click=next_level, args=(key,), key=f"next_{key}")
+
+
+def controls(key, L, loader, extra):
+    """Row of buttons: New puzzle, Reset, plus game-specific ones [(label, callback, args), ...]."""
+    with st.container(key=f"ctl_{key}"):
+        cols = st.columns(2 + len(extra))
+        cols[0].button("🔀 New", key=f"b_{key}_new", on_click=new_variant, args=(key, L, loader), use_container_width=True)
+        for i, (col, (label, fn, args)) in enumerate(zip(cols[1:], extra)):
+            col.button(label, key=f"b_{key}_x{i}", on_click=fn, args=args, use_container_width=True)
+        cols[-1].button("↩️ Reset", key=f"b_{key}_reset", on_click=reset_level, args=(key, L, loader), use_container_width=True)
 
 
 # ───────────────────────────── Sudoku ─────────────────────────────
-def sd_load(giv, sol, uniq=True, note=None, custom=False):
-    S.sud = {"giv": giv, "sol": sol, "uniq": uniq, "note": note, "custom": custom, "stats": None}
+def sd_level(L):
+    rec = sv("sd", L)
+    if variant("sd", L):
+        giv, sol = lv.sudoku(L, variant("sd", L))
+    else:
+        e = levels("sudoku")[str(L)]
+        grid = lambda t: [[int(t[r * 9 + c]) for c in range(9)] for r in range(9)]
+        giv, sol = grid(e["p"]), grid(e["s"])
+    S.sud, S.cur_sd = {"giv": giv, "sol": sol, "stats": None, "ai": bool(rec.get("a"))}, L
+    S.mist["sd"] = {"n": rec.get("m", 0), "prev": None}
     for r in range(9):
         for c in range(9):
-            S[f"sdc_{r}{c}"] = str(giv[r][c]) if giv[r][c] else ""
-
-
-def sd_level(L):
-    e = levels("sudoku")[str(L)]
-    grid = lambda s: [[int(s[r * 9 + c]) for c in range(9)] for r in range(9)]
-    sd_load(grid(e["p"]), grid(e["s"]))
-
-
-def sd_reset():
-    p = S.sud
-    sd_load(p["giv"], p["sol"], p["uniq"], p["note"], p["custom"])
+            S[f"sdc_{r}{c}"] = str(giv[r][c]) if giv[r][c] else rec.get("e", {}).get(f"{r}{c}", "")
 
 
 def sd_read():
@@ -150,48 +234,46 @@ def sd_solve():
     g, stats = [row[:] for row in p["giv"]], {"nodes": 0, "backtracks": 0}
     t = time.perf_counter()
     ok = sd.solve(g, stats)
-    p["stats"] = (ok, time.perf_counter() - t, stats)
+    p["stats"], p["ai"] = (ok, time.perf_counter() - t, stats), True
     if ok:
         for r in range(9):
             for c in range(9):
                 S[f"sdc_{r}{c}"] = str(g[r][c])
 
+
 def tab_sudoku():
-    with st.container(key="ctl_sd"):
-        L, done = level_bar("sd")
+    L, done = level_bar("sd")
     if S.get("cur_sd") != L:
         sd_level(L)
-        S.cur_sd = L
-    with st.container(key="ctl_sd2"):
-        a, b, c = st.columns(3)
-        a.button("💡 Hint", key="b_sd_sd_hint", on_click=sd_hint, use_container_width=True)
-        b.button("↩️ Reset", key="b_sd_sd_reset", on_click=sd_reset, use_container_width=True)
-        c.button("🤖 AI solve", key="b_sd_sd_solve", on_click=sd_solve, use_container_width=True)
-
     p = S.sud
+    controls("sd", L, sd_level, [("💡 Hint", sd_hint, ()), ("🤖 Solve", sd_solve, ())])
+
     g, junk = sd_read()
     wrong = {(r, c) for r in range(9) for c in range(9)
-             if p["uniq"] and g[r][c] and not p["giv"][r][c] and g[r][c] != p["sol"][r][c]}
+             if g[r][c] and not p["giv"][r][c] and g[r][c] != p["sol"][r][c]}
     bad = {x for x in sd.conflicts(g) if not p["giv"][x[0]][x[1]]} | wrong | junk
-    colors = {f"{r}{c}": CREAM if (r // 3 + c // 3) % 2 == 0 else BEIGE for r in range(9) for c in range(9)}
+    colors = {f"{r}{c}": WHITE if (r // 3 + c // 3) % 2 == 0 else MIST for r in range(9) for c in range(9)}
     colors.update({f"{r}{c}": SAGE for r in range(9) for c in range(9) if p["giv"][r][c]})
     colors.update({f"{r}{c}": CORAL for r, c in bad})
     paint("sdc_", colors)
 
+    n = tally("sd", {(x, g[x[0]][x[1]]) for x in bad})
+    tail = f" · Mistakes this level: {n}"
     if junk:
-        st.error("Only the digits 1-9 are allowed: " + cells_text(junk))
+        st.error("Only the digits 1-9 are allowed: " + cells_text(junk) + tail)
     elif bad:
-        st.error(f"❌ {len(bad)} mistake(s) (red): {cells_text(bad)}")
+        st.error(f"❌ Wrong: {cells_text(bad)}" + tail)
     elif all(all(row) for row in g):
-        win("sd", L, done, p["custom"])
+        win("sd", L, done, n, p["ai"])
     else:
-        note(f"{sum(row.count(0) for row in g)} empty cells left · no mistakes so far")
-    if p["note"]:
-        st.warning(p["note"])
+        note(f"{sum(row.count(0) for row in g)} cells left" + tail)
     if p["stats"]:
         ok, t, s = p["stats"]
         st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · "
                    f"{s['nodes']} search nodes · {s['backtracks']} backtracks (MRV backtracking)")
+    put("sd", L, {"v": variant("sd", L), "m": n, "a": p["ai"],
+                  "e": {f"{r}{c}": str(g[r][c]) for r in range(9) for c in range(9)
+                        if g[r][c] and not p["giv"][r][c]}})
 
     grid_vars("sd", 9, "20px")
     with st.container(key="grid_sd"):
@@ -203,19 +285,36 @@ def tab_sudoku():
             if r in (2, 5):
                 st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
+
 # ──────────────────────────── Minesweeper ────────────────────────────
 def ms_level(L):
-    e = levels("minesweeper")[str(L)]
-    S.ms, S.ms_msg = ms.build(e["n"], e["n"], e["mines"], tuple(e["start"])), None
+    rec = sv("ms", L)
+    if variant("ms", L):
+        n, mines, start = lv.minesweeper(L, variant("ms", L))
+    else:
+        e = levels("minesweeper")[str(L)]
+        n, mines, start = e["n"], e["mines"], e["start"]
+    g = ms.build(n, n, mines, tuple(start))
+    if "o" in rec:
+        g["open"], g["flags"] = {tuple(x) for x in rec["o"]}, {tuple(x) for x in rec["f"]}
+        g["lost"] = tuple(rec["x"]) if rec.get("x") else None
+    g["ai"] = bool(rec.get("a"))
+    S.ms, S.ms_msg, S.cur_ms = g, None, L
+    S.mist["ms"] = {"n": rec.get("m", 0)}
 
 
 def ms_click(r, c):
-    g = S.ms
+    g, m = S.ms, S.mist["ms"]
     g["hint"], S.ms_msg = None, None
     if S.mode_ms == "🚩 Flag":
-        g["flags"] ^= {(r, c)}
+        if (r, c) in g["flags"]:
+            g["flags"].discard((r, c))
+        else:
+            g["flags"].add((r, c))
+            m["n"] += (r, c) not in g["mines"]  # a flag on a safe cell is a mistake
     elif (r, c) not in g["flags"]:
         ms.reveal(g, r, c)
+        m["n"] += bool(g["lost"])
 
 
 def ms_ai(step):
@@ -230,6 +329,7 @@ def ms_ai(step):
         r, c = safe_c[0]
         if step:
             ms.reveal(g, r, c)
+            g["ai"] = True
             S.ms_msg = f"🤖 AI revealed R{r + 1}C{c + 1}: guaranteed safe."
         else:
             g["hint"] = (r, c)
@@ -238,6 +338,7 @@ def ms_ai(step):
         r, c = mine_c[0]
         if step:
             g["flags"].add((r, c))
+            g["ai"] = True
             S.ms_msg = f"🤖 AI flagged R{r + 1}C{c + 1}: it must be a mine."
         else:
             g["hint"] = (r, c)
@@ -259,33 +360,30 @@ def ms_label(g, r, c, show):
 
 
 def tab_minesweeper():
-    with st.container(key="ctl_ms"):
-        L, done = level_bar("ms")
+    L, done = level_bar("ms")
     if S.get("cur_ms") != L:
         ms_level(L)
-        S.cur_ms = L
-    with st.container(key="ctl_ms2"):
-        a, b, c = st.columns(3)
-        a.button("🔄 Restart", key="b_ms_ms_level", on_click=ms_level, args=(L,), use_container_width=True)
-        b.button("💡 Hint", key="b_ms_hint", on_click=ms_ai, args=(False,), use_container_width=True)
-        c.button("🤖 AI move", key="b_ms_move", on_click=ms_ai, args=(True,), use_container_width=True)
+    controls("ms", L, ms_level, [("💡 Hint", ms_ai, (False,)), ("🤖 Move", ms_ai, (True,))])
+    with st.container(key="ctl_ms_opts"):
         st.radio("Click action", ["⛏ Reveal", "🚩 Flag"], key="mode_ms", horizontal=True)
         st.toggle("Instant mistake feedback", value=True, key="feedback_ms")
 
-    g = S.ms
+    g, n = S.ms, S.mist["ms"]["n"]
     won = ms.won(g)
     show = S.feedback_ms or bool(g["lost"])
     wrong = {f for f in g["flags"] if f not in g["mines"]}
+    tail = f" · Mistakes this level: {n}"
     if g["lost"]:
-        st.error(f"💥 Mistake! {cells_text([g['lost']])} was a mine. Tap Restart to try again.")
+        st.error(f"💥 {cells_text([g['lost']])} was a mine. Tap 🔀 New or ↩️ Reset to try again." + tail)
     elif won:
-        win("ms", L, done)
+        win("ms", L, done, n, g["ai"])
     elif wrong and show:
-        st.warning(f"❌ Wrong flag(s) - no mine at {cells_text(wrong)}. Tap them in Flag mode to remove.")
-    elif S.get("ms_msg"):
-        note(S.ms_msg)
-    st.caption(f"Mines left to flag: {len(g['mines']) - len(g['flags'])} · "
-              "every level can be solved by logic alone")
+        st.error(f"❌ No mine at {cells_text(wrong)}. Tap them in Flag mode to remove." + tail)
+    else:
+        note((S.get("ms_msg") or "Every level can be solved by logic alone.") +
+             f" · Mines left: {len(g['mines']) - len(g['flags'])}" + tail)
+    put("ms", L, {"v": variant("ms", L), "m": n, "a": g["ai"], "o": sorted(g["open"]),
+                  "f": sorted(g["flags"]), "x": g["lost"]})
 
     grid_vars("ms", g["C"])
     with st.container(key="grid_ms"):
@@ -296,62 +394,62 @@ def tab_minesweeper():
                                args=(r, c), use_container_width=True,
                                disabled=bool(g["lost"]) or won or (r, c) in g["open"])
 
+
 # ───────────────────────── Knights and Knaves ─────────────────────────
+def kk_level(L):
+    rec = sv("kk", L)
+    if variant("kk", L):
+        stm = lv.knights(L, variant("kk", L))
+    else:
+        stm = {p: tuple(s) for p, s in levels("knights")[str(L)]["s"].items()}
+    S.kkp, S.cur_kk = stm, L
+    S.mist["kk"] = {"n": rec.get("m", 0), "prev": None}
+    for p in stm:
+        S[f"kkg_{L}_{p}"] = rec.get("g", {}).get(p, "?")
+
+
 def tab_knights():
-    with st.container(key="ctl_kk"):
-        L, done = level_bar("kk")
-        edit = st.toggle("Edit statements (build your own puzzle)", key="edit_kk")
-    e = levels("knights")[str(L)]
-    people = list(e["s"])
-    opts = {kk.label(s): s for s in kk.options(people)}
+    L, done = level_bar("kk")
+    if S.get("cur_kk") != L:
+        kk_level(L)
+    stm = S.kkp
+    people = list(stm)
+    controls("kk", L, kk_level, [])
     st.caption("Knights always tell the truth, Knaves always lie.")
-    stm = {}
     for p in people:
-        s0 = tuple(e["s"][p])
-        if edit:
-            lab = st.selectbox(f"{p} says:", list(opts), key=f"kks_{L}_{p}",
-                               index=list(opts).index(kk.label(s0)))
-            stm[p] = opts[lab]
-        else:
-            stm[p] = s0
-            st.markdown(f"**{p}** says: “{kk.label(s0)}”")
+        st.markdown(f"**{p}** says: “{kk.label(stm[p])}”")
 
     sols = kk.solve(people, stm)
     st.markdown("**Who is who?**")
-    results = []
+    results, guesses = {}, {}
     for p in people:
         c1, c2 = st.columns([2, 3])
-        guess = c1.selectbox(f"{p} is a…", ["?", "Knight", "Knave"], key=f"kkg_{L}_{p}")
-        ok = None
-        if guess != "?" and sols:
-            ok = any(s[p] == (guess == "Knight") for s in sols)
-            c2.markdown("✅ Consistent with the statements" if ok
-                        else f"❌ Mistake - {p} can't be a {guess}")
-        results.append(ok)
+        guesses[p] = c1.selectbox(f"{p} is a…", ["?", "Knight", "Knave"], key=f"kkg_{L}_{p}")
+        if guesses[p] != "?":
+            results[p] = any(s[p] == (guesses[p] == "Knight") for s in sols)
+            c2.markdown("✅ Consistent with the statements" if results[p]
+                        else f"❌ Mistake - {p} can't be a {guesses[p]}")
+    n = tally("kk", {(p, guesses[p]) for p, ok in results.items() if not ok})
+    tail = f"Mistakes this level: {n}"
+    if len(results) == len(people) and all(results.values()):
+        win("kk", L, done, n)
+    else:
+        note(tail)
+    put("kk", L, {"v": variant("kk", L), "m": n, "g": guesses})
 
-    if not sols:
-        st.error("These statements contradict each other - nobody could say them, so there is no answer.")
-        return
-    if len(sols) > 1:
-        st.warning(f"This puzzle has {len(sols)} valid answers, so a guess is only marked wrong "
-                   "if it appears in none of them.")
-    if all(r is True for r in results):
-        win("kk", L, done, custom=edit)
 
 # ───────────────────────────── Kakuro ─────────────────────────────
 def ka_level(L):
-    S.kap = ka.parse(levels("kakuro")[str(L)])
-    S.kap["L"] = L
-    S.ka_info = None
-    ka_reset()
-
-
-def ka_reset():
-    p = S.kap
+    rec = sv("ka", L)
+    entry = ka.make_level(L, seed=variant("ka", L)) if variant("ka", L) else levels("kakuro")[str(L)]
+    p = S.kap = ka.parse(entry)
+    p["L"], p["ai"] = L, bool(rec.get("a"))
+    S.cur_ka, S.ka_info = L, None
+    S.mist["ka"] = {"n": rec.get("m", 0), "prev": None}
     for r in range(p["H"]):
         for c in range(p["W"]):
             if p["white"][r][c]:
-                S[f"kac_{p['L']}_{r}{c}"] = str(p["giv"].get((r, c), ""))
+                S[f"kac_{L}_{r}{c}"] = str(p["giv"].get((r, c), "")) or rec.get("e", {}).get(f"{r}{c}", "")
 
 
 def ka_read():
@@ -380,48 +478,45 @@ def ka_solve():
     p = S.kap
     t = time.perf_counter()
     sols, nodes, _ = ka.solve(p["runs"], p["giv"], 1)
-    S.ka_info = (bool(sols), time.perf_counter() - t, nodes)
+    S.ka_info, p["ai"] = (bool(sols), time.perf_counter() - t, nodes), True
     for (r, c), d in (sols[0] if sols else {}).items():
         S[f"kac_{p['L']}_{r}{c}"] = str(d)
 
 
 def tab_kakuro():
-    with st.container(key="ctl_ka"):
-        L, done = level_bar("ka")
+    L, done = level_bar("ka")
     if S.get("cur_ka") != L:
         ka_level(L)
-        S.cur_ka = L
-    with st.container(key="ctl_ka2"):
-        a, b, c = st.columns(3)
-        a.button("💡 Hint", key="b_ka_ka_hint", on_click=ka_hint, use_container_width=True)
-        b.button("↩️ Reset", key="b_ka_ka_reset", on_click=ka_reset, use_container_width=True)
-        c.button("🤖 AI solve", key="b_ka_ka_solve", on_click=ka_solve, use_container_width=True)
-
     p = S.kap
     H, W = p["H"], p["W"]
+    controls("ka", L, ka_level, [("💡 Hint", ka_hint, ()), ("🤖 Solve", ka_solve, ())])
+
     g, junk = ka_read()
     errs = ka.bad_runs(g, p["runs"])
     whites = [(r, c) for r in range(H) for c in range(W) if p["white"][r][c]]
     wrong = {x for x in whites if g[x[0]][x[1]] and x not in p["giv"] and g[x[0]][x[1]] != p["sol"][x[0]][x[1]]}
     bad = wrong | junk
-    paint("kac_", {**{f"{L}_{r}{c}": CREAM for r, c in whites}, **{f"{L}_{r}{c}": SAGE for r, c in p["giv"]},
+    paint("kac_", {**{f"{L}_{r}{c}": WHITE for r, c in whites}, **{f"{L}_{r}{c}": SAGE for r, c in p["giv"]},
                    **{f"{L}_{r}{c}": CORAL for r, c in bad}})
 
+    n = tally("ka", {(x, g[x[0]][x[1]]) for x in bad})
+    tail = f" · Mistakes this level: {n}"
     if junk:
-        st.error("Only the digits 1-9 are allowed: " + cells_text(junk))
+        st.error("Only the digits 1-9 are allowed: " + cells_text(junk) + tail)
     elif wrong or errs:
         why = "; ".join(f"{'Row' if p['runs'][i][3] == 'h' else 'Column'} with sum {p['runs'][i][0]} {m}"
                         for i, m in errs[:3])
-        st.error(f"❌ Mistake in red: {why or cells_text(wrong)}")
+        st.error(f"❌ {why or cells_text(wrong)}" + tail)
     elif all(g[r][c] for r, c in whites):
-        win("ka", L, done)
+        win("ka", L, done, n, p["ai"])
     else:
-        note(f"{sum(1 for r, c in whites if not g[r][c])} cells left · no mistakes so far. "
-                "Each run adds up to its clue; no digit repeats in a run.")
+        note(f"{sum(1 for r, c in whites if not g[r][c])} cells left" + tail)
     if S.get("ka_info"):
-        ok, t, n = S.ka_info
-        st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · {n} search nodes "
+        ok, t, nodes = S.ka_info
+        st.caption(f"AI {'solved it' if ok else 'found no solution'} in {t:.4f}s · {nodes} search nodes "
                    "(constraint propagation + MRV)")
+    put("ka", L, {"v": variant("ka", L), "m": n, "a": p["ai"],
+                  "e": {f"{r}{c}": str(g[r][c]) for r, c in whites if g[r][c] and (r, c) not in p["giv"]}})
 
     grid_vars("ka", W)
     with st.container(key="grid_ka"):
@@ -436,7 +531,7 @@ def tab_kakuro():
                     txt = "<br>".join(([f"↓{cl['v']}"] if "v" in cl else []) +
                                       ([f"→{cl['h']}"] if "h" in cl else []))
                     cols[c].markdown(f"<div class='kkb'>{txt}</div>", unsafe_allow_html=True)
-    st.caption(f"Grid {H}×{W}. Dark cells show ↓ the sum below and → the sum to the right. Grey digits are given.")
+    st.caption("Dark cells: ↓ sum of the run below, → sum of the run to the right. Sage digits are given.")
 
 
 # ───────────────────────────── Layout ─────────────────────────────
@@ -448,17 +543,21 @@ with st.sidebar:
         "- **Minesweeper**: logical inference from clues, including subset reasoning\n"
         "- **Knights & Knaves**: model checking and propositional resolution\n"
         "- **Kakuro**: sum-combination constraint propagation + MRV backtracking\n\n"
-        "50 levels per puzzle. Mistakes are highlighted in red as you play.")
+        "50 levels per puzzle. Your progress is saved in this browser.")
 
-t1, t2, t3, t4 = st.tabs(["Sudoku", "Mines", "Knights", "Kakuro"])
-with t1:
-    tab_sudoku()
-with t2:
-    tab_minesweeper()
-with t3:
-    tab_knights()
-with t4:
-    tab_kakuro()
+S.setdefault("game", S.prog["game"] if S.prog["game"] in GAMES else "sd")
+if hasattr(st, "segmented_control"):
+    pick = st.segmented_control("Game", list(GAMES), key="game", format_func=GAMES.get,
+                                label_visibility="collapsed")
+else:
+    pick = st.radio("Game", list(GAMES), key="game", format_func=GAMES.get, horizontal=True,
+                    label_visibility="collapsed")
+game = pick or S.prog["game"]
+if S.prog["game"] != game:
+    S.prog["game"] = game
+    prog_save()
+# only the game on screen is built, which keeps every tap fast on phones
+{"sd": tab_sudoku, "ms": tab_minesweeper, "kk": tab_knights, "ka": tab_kakuro}[game]()
 
 
 # Live checking: Streamlit normally submits a text box only on Enter or when you tap away.

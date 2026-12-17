@@ -69,3 +69,16 @@ def test_kakuro_levels_are_unique_and_grow_to_8x10():
         assert {x: p["sol"][x[0]][x[1]] for x in sols[0]} == sols[0]
     last = ka.parse(data["50"])
     assert (last["H"], last["W"]) == (8, 10)
+
+
+def test_level_variants_keep_the_difficulty_and_stay_solvable():
+    from puzzles import levels as lv
+    g, _ = lv.sudoku(30, 2)
+    assert sd.count_solutions(g) == 1
+    n, mines, start = lv.minesweeper(30, 1)
+    assert ms.solvable(ms.build(n, n, mines, tuple(start)))
+    stm = lv.knights(30, 3)
+    assert len(stm) == 4 and len(kk.solve(list(stm), stm)) == 1
+    p = ka.parse(lv.kakuro(50, 1))
+    sols, _, capped = ka.solve(p["runs"], p["giv"], 2)
+    assert len(sols) == 1 and not capped and (p["H"], p["W"]) == (8, 10)
