@@ -51,7 +51,10 @@ def test_sudoku_levels_are_unique():
 
 def test_minesweeper_levels_need_no_guessing():
     for e in levels("minesweeper").values():
-        assert ms.solvable(ms.build(e["n"], e["n"], e["mines"], tuple(e["start"])))
+        n, start = e["n"], tuple(e["start"])
+        g = ms.build(n, n, e["mines"], start)
+        assert not ms.won(g) and n * n - len(e["mines"]) - len(g["open"]) >= 6  # real work left
+        assert ms.solvable(g)
 
 
 def test_knights_levels_have_one_answer():

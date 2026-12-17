@@ -304,6 +304,9 @@ def ms_level(L):
         e = levels("minesweeper")[str(L)]
         n, mines, start = e["n"], e["mines"], e["start"]
     g = ms.build(n, n, mines, tuple(start))
+    g["sig"] = "".join(f"{r}{c}" for r, c in sorted(map(tuple, mines)))
+    if rec.get("sig") != g["sig"]:  # saved for an older board of this level: start fresh
+        rec = {}
     if "o" in rec:
         g["open"], g["flags"] = {tuple(x) for x in rec["o"]}, {tuple(x) for x in rec["f"]}
         g["lost"] = tuple(rec["x"]) if rec.get("x") else None
@@ -391,7 +394,7 @@ def tab_minesweeper():
     else:
         note((S.get("ms_msg") or "Every level can be solved by logic alone.") +
              f" · Mines left: {len(g['mines']) - len(g['flags'])}" + tail)
-    put("ms", L, {"v": variant("ms", L), "m": n, "a": g["ai"], "o": sorted(g["open"]),
+    put("ms", L, {"v": variant("ms", L), "sig": g["sig"], "m": n, "a": g["ai"], "o": sorted(g["open"]),
                   "f": sorted(g["flags"]), "x": g["lost"]})
 
     grid_vars("ms", g["C"])

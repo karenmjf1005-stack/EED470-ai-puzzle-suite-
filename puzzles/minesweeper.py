@@ -125,9 +125,13 @@ def solvable(g):
             reveal(g, *x)
 
 
-def find_level(R, C, n, seed0):
-    for k in range(20000):
+def find_level(R, C, n, seed0, min_hidden=0.3):
+    """A board the logic engine can clear without guessing, whose opening move leaves
+    at least `min_hidden` of the safe cells still hidden (so there is real work to do)."""
+    need = max(6, int(min_hidden * (R * C - n)))
+    for k in range(50000):
         start, mines = _spec(R, C, n, random.Random(seed0 + k))
-        if solvable(build(R, C, mines, start)):
+        g = build(R, C, mines, start)
+        if R * C - n - len(g["open"]) >= need and solvable(g):
             return start, mines
-    raise RuntimeError("no solvable board found")
+    raise RuntimeError("no suitable board found")
