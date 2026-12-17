@@ -1,6 +1,6 @@
 # 🧩 AI Puzzle Solver Suite
 
-## ▶️ [Play it in your browser](https://YOUR-USERNAME.github.io/EED470-ai-puzzle-suite-/)
+## ▶️ [Play it in your browser](https://karenmjf1005-stack.github.io/EED470-ai-puzzle-suite-/)
 
 Sudoku, Minesweeper, Knights & Knaves and Kakuro, 50 levels each. Runs entirely in the browser
 (works on phones); nothing to install. *First load takes 10-20 seconds.*
